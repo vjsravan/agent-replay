@@ -1,0 +1,93 @@
+{
+  "run_id": "c1c3fbf6e54f",
+  "label": "fork@3 \u00b7 search returns the article",
+  "created_at": "2026-07-24T22:28:09+00:00",
+  "events": [
+    {
+      "index": 0,
+      "kind": "llm",
+      "name": "triage-model",
+      "signature": "19f259df83a1727c",
+      "request": "Shipment 125-44821903. Decide the next action.",
+      "response": "TOOL: get_shipment",
+      "duration_ms": 0.003,
+      "error": null,
+      "tokens": 42,
+      "cost_usd": 0.0021,
+      "timestamp": "2026-07-24T22:28:09.174+00:00"
+    },
+    {
+      "index": 1,
+      "kind": "tool",
+      "name": "get_shipment",
+      "signature": "42f211139e280016",
+      "request": {
+        "awb": "125-44821903"
+      },
+      "response": {
+        "awb": "125-44821903",
+        "status": "HELD",
+        "reason_code": "DOC_MISSING",
+        "origin": "LHR",
+        "held_since": "2026-07-22T09:14:22Z"
+      },
+      "duration_ms": 0.002,
+      "error": null,
+      "tokens": 0,
+      "cost_usd": 0.0,
+      "timestamp": "2026-07-24T22:28:09.174+00:00"
+    },
+    {
+      "index": 2,
+      "kind": "llm",
+      "name": "triage-model",
+      "signature": "0792ccfc9b781d0a",
+      "request": "You now have the shipment record {'awb': '125-44821903', 'status': 'HELD', 'reason_code': 'DOC_MISSING', 'origin': 'LHR', 'held_since': '2026-07-22T09:14:22Z'}. Decide the next action.",
+      "response": "TOOL: get_shipment",
+      "duration_ms": 0.003,
+      "error": null,
+      "tokens": 68,
+      "cost_usd": 0.0034,
+      "timestamp": "2026-07-24T22:28:09.174+00:00"
+    },
+    {
+      "index": 3,
+      "kind": "tool",
+      "name": "search_kb",
+      "signature": "056eebb1bf4a4d23",
+      "request": {
+        "query": "reason code DOC_MISSING explanation"
+      },
+      "response": [
+        "Reason code DOC_MISSING: customs has not received the required commercial invoice. The shipper must supply an invoice showing consignor, consignee, itemised goods, declared value and currency. The shipment stays held until the invoice is filed."
+      ],
+      "duration_ms": 0.0,
+      "error": null,
+      "tokens": 0,
+      "cost_usd": 0.0,
+      "timestamp": "2026-07-24T22:28:09.174+00:00"
+    },
+    {
+      "index": 4,
+      "kind": "llm",
+      "name": "triage-model",
+      "signature": "55d98395d8e27d26",
+      "request": "Reference material: Reason code DOC_MISSING: customs has not received the required commercial invoice. The shipper must supply an invoice showing consignor, consignee, itemised goods, declared value and currency. The shipment stays held until the invoice is filed.\nExplain the hold for 125-44821903.",
+      "response": "Shipment 125-44821903 is on hold under reason code DOC_MISSING. Customs has not received the required commercial invoice. The shipper must supply an invoice showing consignor, consignee, itemised goods, declared value and currency.",
+      "duration_ms": 0.003,
+      "error": null,
+      "tokens": 180,
+      "cost_usd": 0.009,
+      "timestamp": "2026-07-24T22:28:09.174+00:00"
+    }
+  ],
+  "final_output": "Shipment 125-44821903 is on hold under reason code DOC_MISSING. Customs has not received the required commercial invoice. The shipper must supply an invoice showing consignor, consignee, itemised goods, declared value and currency.",
+  "metadata": {
+    "mode": "fork",
+    "fork_at": 4,
+    "overrides": [
+      3
+    ],
+    "divergences": 0
+  }
+}

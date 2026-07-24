@@ -1,0 +1,64 @@
+<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Customs triage agent — original run — original · kb search returned nothing</title><style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#15151a;--dim:#6b7280;--line:#e5e7eb;--panel:#fafafa;
+      --llm:#7c3aed;--tool:#0d9488;--err:#dc2626;--div:#ea580c;--ok:#059669;}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1014;--fg:#e8e8ee;--dim:#9ca3af;--line:#272932;--panel:#16171d;}}
+*{box-sizing:border-box}
+body{margin:0;padding:2.25rem 1.25rem;background:var(--bg);color:var(--fg);
+     font:15px/1.55 ui-sans-serif,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:920px;margin:0 auto}
+h1{font-size:1.4rem;margin:0 0 .2rem;letter-spacing:-.01em}
+.sub{color:var(--dim);font-size:.85rem;margin-bottom:1.6rem}
+h2{font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;color:var(--dim);margin:1.9rem 0 .6rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.6rem;margin-bottom:1.4rem}
+.card{border:1px solid var(--line);border-radius:10px;padding:.7rem .8rem;background:var(--panel)}
+.card .k{font-size:.63rem;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)}
+.card .v{font-size:1.4rem;font-weight:650;margin-top:.1rem;font-variant-numeric:tabular-nums}
+.banner{border:1px solid var(--div);border-left-width:3px;border-radius:8px;padding:.7rem .9rem;
+        margin-bottom:1.3rem;background:color-mix(in srgb,var(--div) 8%,transparent);font-size:.88rem}
+.banner.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 8%,transparent)}
+.tl{position:relative;padding-left:1.6rem}
+.tl:before{content:"";position:absolute;left:6px;top:.4rem;bottom:.4rem;width:2px;background:var(--line)}
+.step{position:relative;margin-bottom:.5rem}
+.step:before{content:"";position:absolute;left:-1.6rem;top:.85rem;width:11px;height:11px;border-radius:50%;
+             background:var(--bg);border:2px solid var(--dim);margin-left:1px}
+.step.llm:before{border-color:var(--llm)}
+.step.tool:before{border-color:var(--tool)}
+.step.err:before{border-color:var(--err);background:var(--err)}
+.step.div:before{border-color:var(--div);background:var(--div);
+                 box-shadow:0 0 0 4px color-mix(in srgb,var(--div) 25%,transparent)}
+details{border:1px solid var(--line);border-radius:9px;background:var(--panel);overflow:hidden}
+details[open]{border-color:var(--dim)}
+summary{cursor:pointer;padding:.6rem .8rem;display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;
+        list-style:none;font-size:.86rem}
+summary::-webkit-details-marker{display:none}
+.tag{font:600 .6rem ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.06em;
+     padding:.1rem .35rem;border-radius:4px;color:#fff;flex-shrink:0}
+.tag.llm{background:var(--llm)}.tag.tool{background:var(--tool)}
+.tag.err{background:var(--err)}.tag.div{background:var(--div)}
+.n{color:var(--dim);font:.72rem ui-monospace,Menlo,monospace;flex-shrink:0}
+.txt{color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.meta{margin-left:auto;color:var(--dim);font:.7rem ui-monospace,Menlo,monospace;flex-shrink:0}
+.body{border-top:1px solid var(--line);padding:.7rem .8rem;font-size:.82rem}
+.body h4{margin:.55rem 0 .25rem;font-size:.62rem;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)}
+.body h4:first-child{margin-top:0}
+pre{margin:0;padding:.55rem .7rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;
+    overflow-x:auto;font:.76rem ui-monospace,"SF Mono",Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.82rem}
+th,td{text-align:left;padding:.45rem .7rem;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:.64rem;text-transform:uppercase;letter-spacing:.05em;color:var(--dim);font-weight:600}
+tr:last-child td{border-bottom:none}
+td.same{color:var(--dim)}td.changed{color:var(--div);font-weight:600}
+code{font:.82em ui-monospace,Menlo,monospace;background:color-mix(in srgb,var(--fg) 8%,transparent);
+     padding:.08em .32em;border-radius:4px}
+</style></head><body><div class='wrap'><h1>Customs triage agent — original run</h1><div class='sub'>original · kb search returned nothing · run <code>6b3d1f263289</code> · 2026-07-24T22:28:09+00:00</div><div class='cards'><div class='card'><div class='k'>steps</div><div class='v'>5</div></div><div class='card'><div class='k'>llm calls</div><div class='v'>3</div></div><div class='card'><div class='k'>tool calls</div><div class='v'>2</div></div><div class='card'><div class='k'>tokens</div><div class='v'>290</div></div><div class='card'><div class='k'>cost</div><div class='v'>$0.0145</div></div><div class='card'><div class='k'>duration</div><div class='v'>0 ms</div></div></div><div class="banner ok">Replay was deterministic — every step matched the recording.</div><h2>Timeline</h2><div class='tl'><div class="step llm"><details><summary><span class="n">#0</span><span class="tag llm">llm</span><span class="txt">triage-model — Shipment 125-44821903. Decide the next action.</span><span class="meta">0 ms · 42 tok · $0.0021</span></summary><div class="body"><h4>request</h4><pre>Shipment 125-44821903. Decide the next action.</pre><h4>response</h4><pre>TOOL: get_shipment</pre><h4>signature</h4><pre>19f259df83a1727c</pre></div></details></div><div class="step tool"><details><summary><span class="n">#1</span><span class="tag tool">tool</span><span class="txt">get_shipment — {&quot;awb&quot;: &quot;125-44821903&quot;}</span><span class="meta">0 ms</span></summary><div class="body"><h4>request</h4><pre>{
+  &quot;awb&quot;: &quot;125-44821903&quot;
+}</pre><h4>response</h4><pre>{
+  &quot;awb&quot;: &quot;125-44821903&quot;,
+  &quot;status&quot;: &quot;HELD&quot;,
+  &quot;reason_code&quot;: &quot;DOC_MISSING&quot;,
+  &quot;origin&quot;: &quot;LHR&quot;,
+  &quot;held_since&quot;: &quot;2026-07-22T09:14:22Z&quot;
+}</pre><h4>signature</h4><pre>42f211139e280016</pre></div></details></div><div class="step llm"><details><summary><span class="n">#2</span><span class="tag llm">llm</span><span class="txt">triage-model — You now have the shipment record {&#x27;awb&#x27;: &#x27;125-44821903&#x27;, &#x27;status&#x27;: &#x27;HELD&#x27;, &#x27;reason_code&#x27;: &#x27;DOC_MISSING&#x27;, &#x27;orig…</span><span class="meta">0 ms · 68 tok · $0.0034</span></summary><div class="body"><h4>request</h4><pre>You now have the shipment record {&#x27;awb&#x27;: &#x27;125-44821903&#x27;, &#x27;status&#x27;: &#x27;HELD&#x27;, &#x27;reason_code&#x27;: &#x27;DOC_MISSING&#x27;, &#x27;origin&#x27;: &#x27;LHR&#x27;, &#x27;held_since&#x27;: &#x27;2026-07-22T09:14:22Z&#x27;}. Decide the next action.</pre><h4>response</h4><pre>TOOL: get_shipment</pre><h4>signature</h4><pre>0792ccfc9b781d0a</pre></div></details></div><div class="step tool"><details><summary><span class="n">#3</span><span class="tag tool">tool</span><span class="txt">search_kb — {&quot;query&quot;: &quot;reason code DOC_MISSING explanation&quot;}</span><span class="meta">0 ms</span></summary><div class="body"><h4>request</h4><pre>{
+  &quot;query&quot;: &quot;reason code DOC_MISSING explanation&quot;
+}</pre><h4>response</h4><pre>[]</pre><h4>signature</h4><pre>056eebb1bf4a4d23</pre></div></details></div><div class="step llm"><details><summary><span class="n">#4</span><span class="tag llm">llm</span><span class="txt">triage-model — No reference material was found. Explain the hold for 125-44821903 if you can.</span><span class="meta">0 ms · 180 tok · $0.0090</span></summary><div class="body"><h4>request</h4><pre>No reference material was found. Explain the hold for 125-44821903 if you can.</pre><h4>response</h4><pre>ESCALATE: insufficient reference material to explain the hold</pre><h4>signature</h4><pre>24cabc23dd96927b</pre></div></details></div></div><h2>Final output</h2><pre>ESCALATE: insufficient reference material to explain the hold</pre><h2>Comparison — identical — 5 steps replayed exactly</h2><div class="tablewrap"><table><tr><th>step</th><th>status</th><th>original · kb search returned nothing</th><th>replay of original</th><th>request</th></tr><tr><td>#0</td><td class="same">same</td><td>triage-model</td><td>triage-model</td><td>Shipment 125-44821903. Decide the next action.</td></tr><tr><td>#1</td><td class="same">same</td><td>get_shipment</td><td>get_shipment</td><td>{&quot;awb&quot;: &quot;125-44821903&quot;}</td></tr><tr><td>#2</td><td class="same">same</td><td>triage-model</td><td>triage-model</td><td>You now have the shipment record {&#x27;awb&#x27;: &#x27;125-44821903&#x27;, &#x27;st</td></tr><tr><td>#3</td><td class="same">same</td><td>search_kb</td><td>search_kb</td><td>{&quot;query&quot;: &quot;reason code DOC_MISSING explanation&quot;}</td></tr><tr><td>#4</td><td class="same">same</td><td>triage-model</td><td>triage-model</td><td>No reference material was found. Explain the hold for 125-44</td></tr></table></div></div></body></html>

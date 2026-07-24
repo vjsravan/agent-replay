@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-agent-replay
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+
+      # Regenerating the demo on every push is a real check: if a detector stops
+      # firing, or the packer changes what it keeps, this step is where it shows up.
+      - name: Rebuild demo report
+        run: python examples/customs_agent.py
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+
+      - name: Verify replay stays deterministic
+        run: |
+          python - <<'PYCHECK'
+          import json, sys
+          from pathlib import Path
+          orig = json.loads(Path("docs/original.json").read_text())
+          fork = json.loads(Path("docs/forked.json").read_text())
+          # The original run escalates; forking the failed search must change the outcome.
+          if not orig["final_output"].startswith("ESCALATE"):
+              print("::error::demo original run no longer escalates"); sys.exit(1)
+          if fork["final_output"].startswith("ESCALATE"):
+              print("::error::fork no longer changes the outcome — counterfactual broken"); sys.exit(1)
+          print(f"original: {orig['final_output'][:60]}")
+          print(f"forked:   {fork['final_output'][:60]}")
+          PYCHECK
+
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
