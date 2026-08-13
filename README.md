@@ -10,7 +10,7 @@ Zero runtime dependencies, Python 3.10+.
 
 ```bash
 pip install -e .
-python -m unittest discover -s tests    # 33 tests
+python -m unittest discover -s tests    # 48 tests
 python examples/customs_agent.py        # builds the demo timeline
 ```
 
@@ -89,6 +89,15 @@ correctly. **The reasoning was fine; retrieval was broken.** Without forking, th
 answer to "is the model or the retriever at fault?" is a shrug, and teams routinely spend
 days rewriting a prompt that was never the problem.
 
+"Byte-identical" is the whole claim, so **`fork` is strict by default**: if the prefix
+cannot be replayed, it raises rather than quietly issuing live calls and handing back a
+confident-looking result from an experiment that was never controlled. Pass
+`strict=False` to continue anyway, then check `went_live_during_replay` and
+`live_fallbacks` to see which steps escaped.
+
+`override=None` substitutes a null response — "what if the tool had returned nothing?" is
+an ordinary counterfactual. Omit `override` entirely to fork without substituting.
+
 ---
 
 ## Divergence detection
@@ -108,6 +117,13 @@ thing in the output.
 Signatures canonicalise their payload (`sort_keys`), because dict ordering varies between
 runs for reasons that have nothing to do with agent behaviour, and without that every
 replay would report spurious divergence.
+
+Objects that JSON cannot encode are canonicalised **structurally** — dataclasses, anything
+with `model_dump`/`dict`/`to_dict`, and plain instances are hashed by their field values.
+Reaching for `str()` instead hashes CPython's default repr, which embeds a memory address,
+so two equal-valued payloads hash differently and *every* step of *every* replay reports a
+false divergence. A payload with no stable representation raises `UnstableSignatureError`
+rather than producing a hash that cannot be reproduced.
 
 Set `strict=False` to collect divergences and continue instead of raising:
 
@@ -153,6 +169,18 @@ artifact, or from Pages.
 
 Failures too. An agent run that died at step 7 is exactly the run you most want to
 replay, so exceptions are recorded and then re-raised — the tape survives the crash.
+
+**A replayed failure raises the same exception type the recording raised.** This is the
+difference between a reproduction and an approximation: an agent that catches
+`RateLimitError` and falls back has to take that branch on replay too, and a generic
+stand-in would send it down a path the original never took — on exactly the retry logic
+you were replaying in order to debug. Type resolution is restricted to builtins and to
+already-imported modules, so loading a cassette can never trigger an import; when the
+class cannot be resolved, a `ReplayedError` carries the original type name.
+
+Recorded failures re-raise whether or not the session is `strict`. `strict` governs what
+happens when the agent asks something the tape does not contain — a recorded error is not
+that, it is the tape faithfully reporting what happened.
 
 Each event carries duration, token count, and cost, so a cassette doubles as a cost
 breakdown of a single run.

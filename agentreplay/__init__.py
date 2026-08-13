@@ -16,16 +16,27 @@ agentreplay — deterministic record, replay, and fork for LLM agent runs.
     f = fork(tape, at=1, override={"status": "CLEARED"}); ...
 """
 
-from .cassette import Cassette, Event, signature
+from .cassette import Cassette, Event, UnstableSignatureError, signature
 from .compare import RunComparison, StepDiff, compare
-from .session import Divergence, DivergenceError, Mode, Session, fork, record, replay
+from .session import (
+    NO_OVERRIDE,
+    Divergence,
+    DivergenceError,
+    Mode,
+    ReplayedError,
+    Session,
+    fork,
+    record,
+    replay,
+)
 from . import timeline
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
-    "Cassette", "Event", "signature",
+    "Cassette", "Event", "UnstableSignatureError", "signature",
     "RunComparison", "StepDiff", "compare",
-    "Divergence", "DivergenceError", "Mode", "Session", "fork", "record", "replay",
+    "NO_OVERRIDE", "Divergence", "DivergenceError", "Mode", "ReplayedError",
+    "Session", "fork", "record", "replay",
     "timeline",
 ]

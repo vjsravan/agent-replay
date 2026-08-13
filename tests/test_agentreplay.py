@@ -19,10 +19,14 @@ from pathlib import Path
 from tempfile import mkdtemp
 
 from agentreplay import (
+    NO_OVERRIDE,
     Cassette,
     DivergenceError,
+    Event,
     Mode,
+    ReplayedError,
     Session,
+    UnstableSignatureError,
     compare,
     fork,
     record,
@@ -37,9 +41,59 @@ def boom(*_args, **_kwargs):
     raise AssertionError("live call escaped during replay")
 
 
+class CustomProviderError(Exception):
+    """A caller-defined error type, for asserting replay preserves exception identity."""
+
+
 class TestSignature(unittest.TestCase):
     def test_stable_across_calls(self):
         self.assertEqual(signature("llm", "m", {"a": 1}), signature("llm", "m", {"a": 1}))
+
+    def test_objects_hash_by_value_not_identity(self):
+        """Falling back to str() hashes the default repr, which carries a memory address,
+        so two equal-valued payloads would hash differently and every replay would report
+        a false divergence on every step."""
+        class Payload:
+            def __init__(self, v):
+                self.v = v
+
+        self.assertEqual(signature("tool", "f", {"a": Payload(1)}),
+                         signature("tool", "f", {"a": Payload(1)}))
+        self.assertNotEqual(signature("tool", "f", {"a": Payload(1)}),
+                            signature("tool", "f", {"a": Payload(2)}))
+
+    def test_dataclass_payloads_hash_by_value(self):
+        from dataclasses import dataclass
+
+        @dataclass
+        class Query:
+            text: str
+            limit: int
+
+        self.assertEqual(signature("tool", "search", Query("awb 125", 10)),
+                         signature("tool", "search", Query("awb 125", 10)))
+        self.assertNotEqual(signature("tool", "search", Query("awb 125", 10)),
+                            signature("tool", "search", Query("awb 125", 20)))
+
+    def test_dict_view_objects_hash_by_value(self):
+        """Covers pydantic and anything else exposing model_dump/dict/to_dict."""
+        class Model:
+            def __init__(self, v):
+                self._v = v
+
+            def model_dump(self):
+                return {"v": self._v}
+
+        self.assertEqual(signature("llm", "m", Model(1)), signature("llm", "m", Model(1)))
+        self.assertNotEqual(signature("llm", "m", Model(1)), signature("llm", "m", Model(2)))
+
+    def test_sets_hash_regardless_of_iteration_order(self):
+        self.assertEqual(signature("tool", "f", {"tags": {"a", "b", "c"}}),
+                         signature("tool", "f", {"tags": {"c", "a", "b"}}))
+
+    def test_unrepresentable_payload_raises_rather_than_hashing_an_address(self):
+        with self.assertRaises(UnstableSignatureError):
+            signature("tool", "f", {"handle": object()})
 
     def test_insensitive_to_dict_ordering(self):
         """Key order varies run to run for reasons unrelated to agent behaviour."""
@@ -162,6 +216,68 @@ class TestReplay(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             replay(tape).tool("t", {}, boom)
 
+    def test_replayed_error_keeps_its_exception_type(self):
+        """An agent that catches a specific error must take the same branch on replay.
+
+        Raising a stand-in type means the `except` clause does not fire, the fallback
+        path never runs, and the replayed run behaves differently from the one it is
+        supposed to be reproducing — on exactly the retry logic replay exists to debug.
+        """
+        def failing_agent(session):
+            def call():
+                raise CustomProviderError("429 slow down")
+            try:
+                return session.tool("fetch", {"id": 1}, call)
+            except CustomProviderError:
+                return "fallback"
+
+        s = record()
+        recorded = failing_agent(s)
+        tape = s.finish(recorded)
+
+        self.assertEqual(recorded, "fallback")
+        self.assertEqual(failing_agent(replay(tape)), "fallback",
+                         "replay must take the same branch the recording took")
+
+    def test_replayed_error_preserves_the_message(self):
+        s = record()
+        try:
+            s.tool("t", {}, lambda: (_ for _ in ()).throw(CustomProviderError("429 slow down")))
+        except CustomProviderError:
+            pass
+        tape = s.finish()
+
+        with self.assertRaises(CustomProviderError) as ctx:
+            replay(tape).tool("t", {}, boom)
+        self.assertEqual(str(ctx.exception), "429 slow down")
+
+    def test_recorded_error_is_reraised_even_when_not_strict(self):
+        """`strict` governs unknown requests, not recorded failures.
+
+        Swallowing a recorded error and handing back None let a non-strict run — every
+        fork, previously — continue down a path the original never took.
+        """
+        s = record()
+        try:
+            s.tool("t", {}, lambda: (_ for _ in ()).throw(CustomProviderError("down")))
+        except CustomProviderError:
+            pass
+        tape = s.finish()
+
+        with self.assertRaises(CustomProviderError):
+            replay(tape, strict=False).tool("t", {}, boom)
+
+    def test_error_from_a_legacy_cassette_still_raises(self):
+        """Tapes written before the type was recorded separately must still replay."""
+        tape = Cassette(run_id="legacy", label="legacy")
+        tape.append(Event(index=0, kind="tool", name="t",
+                          signature=signature("tool", "t", {}),
+                          request={}, response=None,
+                          error="SomeOldError: it broke"))
+        with self.assertRaises(ReplayedError) as ctx:
+            replay(tape).tool("t", {}, boom)
+        self.assertIn("SomeOldError", str(ctx.exception))
+
 
 class TestFork(unittest.TestCase):
     def _tape(self) -> Cassette:
@@ -201,6 +317,47 @@ class TestFork(unittest.TestCase):
         meta = f.finish().metadata
         self.assertEqual(meta["mode"], "fork")
         self.assertEqual(meta["overrides"], [1])
+
+    def test_a_diverging_prefix_raises_instead_of_going_live(self):
+        """A fork claims its prefix is byte-identical. If it is not, the experiment is
+        invalid — and quietly issuing live calls produces a confident wrong conclusion."""
+        f = fork(self._tape(), at=1, override=["doc"])
+        with self.assertRaises(DivergenceError) as ctx:
+            f.llm("m", "a completely different plan", boom)
+        self.assertEqual(ctx.exception.step, 0)
+
+    def test_non_strict_fork_reports_that_it_went_live(self):
+        """The escape hatch stays available, but never silent."""
+        f = fork(self._tape(), at=1, override=["doc"], strict=False)
+        self.assertEqual(f.llm("m", "a different plan", lambda: "LIVE"), "LIVE")
+        self.assertTrue(f.went_live_during_replay)
+        self.assertEqual(f.live_fallbacks, [0])
+        self.assertEqual(f.finish().metadata["live_fallbacks"], [0])
+
+    def test_a_faithful_fork_reports_no_live_fallbacks(self):
+        f = fork(self._tape(), at=1, override=["doc"])
+        f.llm("m", "plan", boom)
+        f.tool("search", {"q": "x"}, boom)
+        f.llm("m", "with results", lambda: "ANSWERED")
+        self.assertFalse(f.went_live_during_replay)
+
+    def test_override_can_be_none(self):
+        """'What if the tool had returned null?' is an ordinary counterfactual, and was
+        previously impossible to express — None meant 'do not override'."""
+        f = fork(self._tape(), at=1, override=None)
+        f.llm("m", "plan", boom)
+        self.assertIsNone(f.tool("search", {"q": "x"}, boom))
+        self.assertEqual(f.finish().metadata["overrides"], [1])
+
+    def test_omitting_the_override_does_not_substitute(self):
+        f = fork(self._tape(), at=1)
+        self.assertEqual(f.overrides, {})
+        self.assertEqual(f.fork_at, 1)
+        f.llm("m", "plan", boom)
+        self.assertEqual(f.tool("search", {"q": "x"}, lambda: ["LIVE"]), ["LIVE"])
+
+    def test_no_override_sentinel_is_the_default(self):
+        self.assertIs(fork(self._tape(), at=0).overrides.get(0, NO_OVERRIDE), NO_OVERRIDE)
 
 
 class TestCompare(unittest.TestCase):

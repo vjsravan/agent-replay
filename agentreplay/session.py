@@ -17,6 +17,7 @@ changed is the thing you changed.
 
 from __future__ import annotations
 
+import sys
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -48,6 +49,51 @@ class DivergenceError(Exception):
         self.kind = kind
         self.name = name
         self.signature = sig
+
+
+class ReplayedError(RuntimeError):
+    """Fallback for a recorded failure whose original type cannot be reconstructed.
+
+    Subclasses RuntimeError so the pre-existing behaviour still catches, and carries the
+    original type name so the message does not lose information.
+    """
+
+    def __init__(self, step: int, error_type: str, message: str) -> None:
+        super().__init__(f"replayed error at step {step}: {error_type}: {message}")
+        self.step = step
+        self.error_type = error_type
+
+
+def _reconstruct_error(event: Event, step: int) -> BaseException:
+    """Rebuild the exception a recording raised, so replay re-raises the same type.
+
+    Resolution is restricted to `builtins` and to modules that are *already imported*.
+    A cassette is data, and data must never cause an import: a tape naming an arbitrary
+    module path would otherwise run that module's top-level code on load. In practice the
+    restriction costs nothing — the code that raised the exception is the code being
+    replayed, so its module is already in sys.modules.
+    """
+    detail = event.error or ""
+    type_name = event.error_type
+    message = detail
+    if type_name is None:
+        # Cassette written before the type was recorded separately: recover what we can
+        # from the "TypeName: message" string, but do not guess at a class.
+        type_name, _, parsed = detail.partition(": ")
+        message = parsed or detail
+        return ReplayedError(step, type_name or "Error", message)
+
+    if event.error and event.error.startswith(f"{type_name}: "):
+        message = event.error[len(type_name) + 2:]
+
+    module = sys.modules.get(event.error_module or "builtins")
+    cls = getattr(module, type_name, None) if module is not None else None
+    if isinstance(cls, type) and issubclass(cls, BaseException):
+        try:
+            return cls(message)
+        except Exception:  # noqa: BLE001 — exceptions needing richer constructors
+            pass
+    return ReplayedError(step, type_name, message)
 
 
 @dataclass
@@ -82,6 +128,12 @@ class Session:
     _out: Cassette = field(init=False)
     divergences: list[Divergence] = field(default_factory=list, init=False)
 
+    # Steps that were meant to be served from the cassette but ended up calling the real
+    # world because the tape had no matching entry. Only reachable with strict=False, and
+    # worth surfacing: a "replay" that quietly made live calls is not a replay, and a fork
+    # whose prefix went live is not a controlled experiment.
+    live_fallbacks: list[int] = field(default_factory=list, init=False)
+
     def __post_init__(self) -> None:
         if isinstance(self.mode, str):
             self.mode = Mode(self.mode)
@@ -110,6 +162,9 @@ class Session:
             replayed = self._replay_one(step, kind, name, sig, request)
             if replayed is not _MISS:
                 return replayed
+            # Falling through means a non-strict session is about to hit the network for a
+            # step it was supposed to serve from tape. Legal, but never silent.
+            self.live_fallbacks.append(step)
 
         return self._record_one(step, kind, name, sig, request, fn, tokens, cost_usd)
 
@@ -140,9 +195,14 @@ class Session:
 
         self._cursor = match.index
         self._append(step, kind, name, sig, request, match.response,
-                     match.duration_ms, match.error, match.tokens, match.cost_usd)
-        if match.error and self.strict:
-            raise RuntimeError(f"replayed error at step {step}: {match.error}")
+                     match.duration_ms, match.error, match.tokens, match.cost_usd,
+                     error_type=match.error_type, error_module=match.error_module)
+        if match.error:
+            # Always re-raised, regardless of `strict`. `strict` governs what happens when
+            # the agent asks something the tape does not contain; a recorded failure is not
+            # that — it is the tape faithfully reporting what happened. Swallowing it and
+            # handing back `None` made a forked run take a path the original never took.
+            raise _reconstruct_error(match, step)
         return match.response
 
     def _record_one(self, step: int, kind: str, name: str, sig: str,
@@ -153,9 +213,12 @@ class Session:
         except Exception as exc:  # noqa: BLE001
             elapsed = (time.perf_counter() - started) * 1000
             # Failures are recorded too — an agent run that died at step 7 is exactly
-            # the run you most want to replay.
+            # the run you most want to replay. The type is stored alongside the rendered
+            # message so replay can raise the same class, not a stand-in.
             self._append(step, kind, name, sig, request, None, elapsed,
-                         f"{type(exc).__name__}: {exc}", tokens, cost_usd)
+                         f"{type(exc).__name__}: {exc}", tokens, cost_usd,
+                         error_type=type(exc).__name__,
+                         error_module=type(exc).__module__)
             raise
         elapsed = (time.perf_counter() - started) * 1000
         self._append(step, kind, name, sig, request, response, elapsed, None, tokens, cost_usd)
@@ -163,13 +226,15 @@ class Session:
 
     def _append(self, step: int, kind: str, name: str, sig: str, request: Any,
                 response: Any, duration_ms: float, error: str | None,
-                tokens: int, cost_usd: float) -> None:
+                tokens: int, cost_usd: float, *,
+                error_type: str | None = None, error_module: str | None = None) -> None:
         self._out.append(Event(
             index=step, kind=kind, name=name, signature=sig,
             request=request, response=response,
             duration_ms=round(duration_ms, 3), error=error,
             tokens=tokens, cost_usd=cost_usd,
             timestamp=datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            error_type=error_type, error_module=error_module,
         ))
 
     # ── results ───────────────────────────────────────────────────────────────
@@ -181,12 +246,22 @@ class Session:
             "fork_at": self.fork_at,
             "overrides": sorted(self.overrides),
             "divergences": len(self.divergences),
+            "live_fallbacks": list(self.live_fallbacks),
         })
         return self._out
 
     @property
     def diverged(self) -> bool:
         return bool(self.divergences)
+
+    @property
+    def went_live_during_replay(self) -> bool:
+        """True when a step meant to come off the tape hit the real world instead.
+
+        Worth checking after any non-strict run: a fork is only a controlled experiment
+        while its prefix is byte-identical, and this is how you find out that it wasn't.
+        """
+        return bool(self.live_fallbacks)
 
 
 class _Miss:
@@ -198,6 +273,19 @@ class _Miss:
 _MISS = _Miss()
 
 
+class _NoOverride:
+    """Sentinel distinguishing 'do not substitute' from 'substitute with None'.
+
+    `override=None` used to mean the former, which made "what if the tool had returned
+    null?" — an ordinary counterfactual — impossible to express.
+    """
+    def __repr__(self) -> str:
+        return "<no-override>"
+
+
+NO_OVERRIDE = _NoOverride()
+
+
 def record(label: str = "run") -> Session:
     return Session(mode=Mode.RECORD, label=label)
 
@@ -206,14 +294,26 @@ def replay(cassette: Cassette, *, strict: bool = True, label: str = "replay") ->
     return Session(mode=Mode.REPLAY, cassette=cassette, strict=strict, label=label)
 
 
-def fork(cassette: Cassette, *, at: int, override: Any = None, label: str | None = None) -> Session:
-    """Replay up to `at`, optionally substitute that step's response, then run live."""
-    overrides = {at: override} if override is not None else {}
+def fork(cassette: Cassette, *, at: int, override: Any = NO_OVERRIDE,
+         label: str | None = None, strict: bool = True) -> Session:
+    """Replay up to `at`, optionally substitute that step's response, then run live.
+
+    Pass `override=None` to substitute a null response; omit it entirely to fork without
+    substituting anything.
+
+    Strict by default. A fork is only worth running while its prefix is byte-identical to
+    the recording — that is the entire claim it makes, that the one substituted response
+    is the only thing that changed. If the prefix cannot be replayed, the experiment is
+    invalid, and the previous default quietly issued live calls and returned a
+    confident-looking result anyway. Pass `strict=False` to collect the divergences and
+    continue, and check `went_live_during_replay` afterwards.
+    """
+    substituting = override is not NO_OVERRIDE
     return Session(
         mode=Mode.FORK,
         cassette=cassette,
-        fork_at=at if override is None else at + 1,
-        overrides=overrides,
+        fork_at=at + 1 if substituting else at,
+        overrides={at: override} if substituting else {},
         label=label or f"fork@{at}",
-        strict=False,
+        strict=strict,
     )
